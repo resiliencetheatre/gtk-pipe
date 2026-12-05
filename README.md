@@ -196,6 +196,19 @@ unprocessed audio path with headphones, as a fallback, or when the required
 ./gtk-pipe --peer 192.168.1.20 --disable-echo-cancellation
 ```
 
+### Video delay and missing audio
+
+The media pipeline uses GStreamer's system clock so an audio device clock
+stall cannot stop video timestamps. The local preview and remote video can
+start while the audio receiver is still waiting for its first packet.
+
+If video works but the peer cannot hear you, check that the audio server
+has selected the intended microphone and that its input meter responds.
+A quiet room still produces capture buffers, and Opus discontinuous
+transmission is disabled. If a GStreamer trace shows no buffers reaching
+the first audio converter, investigate microphone capture on the sending
+host. That converter runs before echo cancellation and RTP encoding.
+
 ## UFW firewall
 
 If UFW is active, permit the three default UDP ports on each host:
