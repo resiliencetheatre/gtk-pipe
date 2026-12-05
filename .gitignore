@@ -6,3 +6,4 @@ gtk-pipe
 /tests/test_secure
 /tests/test_app
 /tests/*_sanitize
+*.log

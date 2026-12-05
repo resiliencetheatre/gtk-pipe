@@ -595,6 +595,7 @@ static gchar *make_pipeline(const App *app, const char *peer)
     gchar *receiver_address = escaped_bind_address
         ? g_strdup_printf("%saddress=\"%s\" ", app->secure_mode ? "reuse=false " : "", escaped_bind_address)
         : g_strdup("");
+    /* Let video render even while the audio sink is waiting for its first packet. */
     gchar *pipeline = g_strdup_printf(
         "%s ! capsfilter name=capture_caps "
         "caps=\"video/x-raw,width=%d,height=%d,framerate=%d/%d\" ! "
@@ -607,7 +608,7 @@ static gchar *make_pipeline(const App *app, const char *peer)
         "! rtpvp8pay name=video_pay pt=96 mtu=%u ! udpsink host=\"%s\" port=%u sync=false async=false "
         "camera_tee. ! queue leaky=downstream max-size-buffers=1 ! videoscale ! "
         "video/x-raw,width=160,height=120 ! videoconvert ! "
-        "gtksink name=local_preview sync=false qos=false "
+        "gtksink name=local_preview sync=false async=false qos=false "
         "autoaudiosrc ! audioconvert ! audioresample ! "
         "audio/x-raw,format=S16LE,rate=48000,channels=1 ! %squeue ! "
         "opusenc name=opus_encoder bitrate=%u inband-fec=true ! rtpopuspay pt=97 ! "
@@ -615,7 +616,7 @@ static gchar *make_pipeline(const App *app, const char *peer)
         "udpsrc %sport=%u caps=\"application/x-rtp,media=video,clock-rate=90000,"
         "encoding-name=VP8,payload=96\" ! rtpjitterbuffer latency=120 "
         "drop-on-latency=true ! rtpvp8depay ! vp8dec ! videoconvert ! "
-        "gtksink name=remote_video sync=false "
+        "gtksink name=remote_video sync=false async=false "
         "udpsrc %sport=%u caps=\"application/x-rtp,media=audio,clock-rate=48000,"
         "encoding-name=OPUS,payload=97\" ! rtpjitterbuffer latency=120 "
         "drop-on-latency=true ! rtpopusdepay ! opusdec plc=true ! "
@@ -770,6 +771,12 @@ static gboolean start_stream(App *app)
     bus = gst_element_get_bus(app->pipeline);
     app->bus_watch = gst_bus_add_watch(bus, bus_message, app);
     gst_object_unref(bus);
+
+    /* A stalled audio device clock would also stop camera and UDP timestamps. */
+    GstClock *clock = gst_system_clock_obtain();
+    gst_pipeline_use_clock(GST_PIPELINE(app->pipeline), clock);
+    gst_object_unref(clock);
+
     if (gst_element_set_state(app->pipeline, GST_STATE_PLAYING) ==
         GST_STATE_CHANGE_FAILURE) {
         stop_stream(app);
